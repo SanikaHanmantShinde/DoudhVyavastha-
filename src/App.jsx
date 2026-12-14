@@ -394,7 +394,7 @@ function AppLayout({ user, onLogout, onProfile }) {
           <div className="topbar-right">
             <div className="date-chip"><CalendarDays size={16} /><input aria-label="Dashboard date" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></div>
             <div className="topbar-separator" />
-            <div className="topbar-user"><span>{isDashboard ? user.fullName : user.dairy.displayName}</span><UserAvatar user={user} compact /></div>
+            <button type="button" className="topbar-user" onClick={() => navigateTo('/settings')} aria-label="Open profile and dairy settings" title="Profile and settings"><span>{isDashboard ? user.fullName : user.dairy.displayName}</span><UserAvatar user={user} compact /></button>
           </div>
         </header>
         <section className="page-content">
@@ -1047,7 +1047,7 @@ function AdvancesPage() {
       <section className="dairy-entry-card">
         <div className="dairy-entry-card-title"><span>{formType === 'advance' ? '💸' : '✅'}</span><div><h2>{formType === 'advance' ? 'उचल नोंदणी' : 'पेमेंट नोंदणी'}</h2><p>उत्पादक कोडनुसार व्यवहार जतन होईल</p></div></div>
         <div className="dairy-entry-grid">
-          <label><span>🔢 उत्पादक कोड</span><input value={producerCode} onChange={(event) => setProducerCode(event.target.value)} list="advance-producer-codes" placeholder="उदा. 101" autoComplete="off" /></label>
+          <label><span>🔢 उत्पादक कोड</span><input id="advance-producer-code" value={producerCode} onChange={(event) => setProducerCode(event.target.value)} list="advance-producer-codes" placeholder="उदा. 101" autoComplete="off" /></label>
           <label><span>👤 उत्पादकाचे नाव</span><input value={selectedProducer?.name || ''} readOnly placeholder="कोड निवडा" /></label>
           <datalist id="advance-producer-codes">{producers.map((producer) => <option value={producer.producer_code} key={producer.id}>{producer.name}</option>)}</datalist>
           <input type="hidden" name="producerId" value={selectedProducer?.id || ''} />
@@ -1066,7 +1066,15 @@ function AdvancesPage() {
     <section id="advance-ledger" className="panel data-panel dairy-module-section">
       <div className="ledger-panel-heading"><div><p className="section-kicker">CASH MOVEMENT</p><h2>Advance & payment ledger</h2></div><div className="ledger-toolbar"><label>From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label></div></div>
       <div className="rate-type-filters ledger-tabs"><button className={filter === 'all' ? 'rate-filter-active' : ''} onClick={() => setFilter('all')}>All transactions</button><button className={filter === 'advances' ? 'rate-filter-active' : ''} onClick={() => setFilter('advances')}>💸 Advances</button><button className={filter === 'payments' ? 'rate-filter-active' : ''} onClick={() => setFilter('payments')}>✅ Payments</button></div>
-      {!rows.length ? <EmptyState title="No transactions in this period" text="Record a producer advance or payment to begin the ledger." /> : <div className="table-scroll"><table><thead><tr><th>DATE</th><th>TYPE</th><th>PRODUCER</th><th>AMOUNT</th><th>REMARKS</th><th>STATUS / ACTION</th></tr></thead><tbody>{rows.map((item) => <tr key={`${item.kind}-${item.id}`}><td>{item.advance_date || item.payment_date}</td><td><span className={`ledger-type-pill ${item.kind}`}>{item.kind === 'advance' ? '💸 Advance' : '✅ Payment'}</span></td><td><strong>{item.producer_name}</strong><small className="table-sub">#{item.producer_code}</small></td><td><strong>₹{number(item.amount)}</strong></td><td>{item.remarks || '—'}</td><td>{item.kind === 'advance' ? item.voided_at ? <span className="voided-label">Voided</span> : <button className="small-action danger" onClick={() => voidAdvance(item)}>Void entry</button> : <span className="paid-label">Paid</span>}</td></tr>)}</tbody></table></div>}
+      {!rows.length ? <div className="ledger-empty-state">
+        <div className="ledger-empty-art" aria-hidden="true"><span>₹</span><i>↗</i><i>↙</i></div>
+        <div><p className="section-kicker">YOUR CASH MOVEMENT</p><h3>No transactions in this period</h3><p>Once you record an advance or payment, every transaction will appear here with its producer, date and status.</p>
+          <button type="button" className="dairy-action-primary" onClick={() => {
+            document.getElementById('advance-entry-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            document.getElementById('advance-producer-code')?.focus({ preventScroll: true })
+          }}>＋ Record your first transaction</button>
+        </div>
+      </div> : <div className="table-scroll"><table><thead><tr><th>DATE</th><th>TYPE</th><th>PRODUCER</th><th>AMOUNT</th><th>REMARKS</th><th>STATUS / ACTION</th></tr></thead><tbody>{rows.map((item) => <tr key={`${item.kind}-${item.id}`}><td>{item.advance_date || item.payment_date}</td><td><span className={`ledger-type-pill ${item.kind}`}>{item.kind === 'advance' ? '💸 Advance' : '✅ Payment'}</span></td><td><strong>{item.producer_name}</strong><small className="table-sub">#{item.producer_code}</small></td><td><strong>₹{number(item.amount)}</strong></td><td>{item.remarks || '—'}</td><td>{item.kind === 'advance' ? item.voided_at ? <span className="voided-label">Voided</span> : <button className="small-action danger" onClick={() => voidAdvance(item)}>Void entry</button> : <span className="paid-label">Paid</span>}</td></tr>)}</tbody></table></div>}
     </section>
   </div>
 }
@@ -1971,6 +1979,7 @@ function UserPhotoSettings({ user, onProfile }) {
   const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [photoEditing, setPhotoEditing] = useState(false)
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview)
   }, [preview])
@@ -2006,6 +2015,7 @@ function UserPhotoSettings({ user, onProfile }) {
       setFile(null)
       setPreview('')
       setMessage('Profile photo updated.')
+      setPhotoEditing(false)
     } catch (error) {
       setMessage(error.message)
     } finally {
@@ -2022,6 +2032,7 @@ function UserPhotoSettings({ user, onProfile }) {
       setFile(null)
       setPreview('')
       setMessage('Profile photo removed.')
+      setPhotoEditing(false)
     } catch (error) {
       setMessage(error.message)
     } finally {
@@ -2030,33 +2041,51 @@ function UserPhotoSettings({ user, onProfile }) {
   }
 
   return <section className="panel profile-photo-panel">
-    <div>
-      <p className="section-kicker">YOUR ACCOUNT</p>
-      <h2>Profile photo</h2>
-      <p className="muted">प्रोफाइल ओळखण्यासाठी तुमचा फोटो जोडा.</p>
+    <div className="profile-account-heading">
+      <div>
+        <p className="section-kicker">YOUR ACCOUNT</p>
+        <h2>Profile & account</h2>
+        <p className="muted">Your account identity and access in this dairy workspace.</p>
+      </div>
+      <button type="button" className="button button-secondary" onClick={() => {
+        setPhotoEditing((editing) => !editing)
+        setFile(null)
+        setPreview('')
+        setMessage('')
+      }}>{photoEditing ? 'Cancel photo edit' : <><Pencil size={14} /> Edit photo</>}</button>
     </div>
     <div className="profile-photo-content">
       <div className="profile-photo-preview" aria-label="Profile photo preview">
         {(preview || user.photoUrl) ? <img src={preview || user.photoUrl} alt="" /> : <UserAvatar user={user} />}
       </div>
-      <div className="profile-photo-controls">
-        <label className="photo-upload-button"><ImagePlus size={15} /> {user.photoUrl ? 'नवीन फोटो निवडा' : 'फोटो निवडा'}
-          <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={choosePhoto} />
-        </label>
-        <span className="form-note">JPEG, PNG किंवा WebP · कमाल 2 MB.</span>
-        {message && <Notice message={message} success={message.includes('updated') || message.includes('removed')} />}
-        <div className="profile-photo-actions">
-          {file && <button className="button button-primary" onClick={savePhoto} disabled={busy}>{busy ? 'जतन होत आहे…' : 'फोटो जतन करा'} <Check size={16} /></button>}
-          {user.photoUrl && !file && <button className="button button-secondary" onClick={removePhoto} disabled={busy}>{busy ? 'हटवत आहे…' : 'फोटो हटवा'}</button>}
-        </div>
+      <div className="profile-account-details">
+        <strong className="profile-account-name">{user.fullName}</strong>
+        <span className="profile-account-role"><ShieldCheck size={14} /> {user.role === 'OWNER' ? 'Dairy owner' : 'Dairy staff'}</span>
+        <dl>
+          <div><dt>Email address</dt><dd>{user.email}</dd></div>
+          <div><dt>Workspace</dt><dd>{user.dairy.displayName}</dd></div>
+        </dl>
       </div>
     </div>
+    {!photoEditing && message && <Notice message={message} success={message.includes('updated') || message.includes('removed')} />}
+    {photoEditing && <div className="profile-photo-editor">
+      <label className="photo-upload-button"><ImagePlus size={15} /> {user.photoUrl ? 'नवीन फोटो निवडा' : 'फोटो निवडा'}
+        <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={choosePhoto} />
+      </label>
+      <span className="form-note">JPEG, PNG किंवा WebP · कमाल 2 MB.</span>
+      {message && <Notice message={message} success={message.includes('updated') || message.includes('removed')} />}
+      <div className="profile-photo-actions">
+        {file && <button className="button button-primary" onClick={savePhoto} disabled={busy}>{busy ? 'जतन होत आहे…' : 'फोटो जतन करा'} <Check size={16} /></button>}
+        {user.photoUrl && !file && <button className="button button-secondary" onClick={removePhoto} disabled={busy}>{busy ? 'हटवत आहे…' : 'फोटो हटवा'}</button>}
+      </div>
+    </div>}
   </section>
 }
 
 function SettingsPage({ user, onProfile }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [editing, setEditing] = useState(false)
   async function save(event) {
     event.preventDefault()
     const values = Object.fromEntries(new FormData(event.currentTarget).entries())
@@ -2066,6 +2095,7 @@ function SettingsPage({ user, onProfile }) {
       await api('/private/dairy', { method: 'PUT', body: JSON.stringify(values) })
       await onProfile()
       setMessage('Dairy profile updated.')
+      setEditing(false)
     } catch (error) { setMessage(error.message) } finally { setBusy(false) }
   }
   return <main className="dairy-module-screen settings-module-screen">
@@ -2074,9 +2104,18 @@ function SettingsPage({ user, onProfile }) {
     <section className="panel settings-panel">
       <div className="settings-page-heading">
         <div><p className="section-kicker">BUSINESS PROFILE</p><h2>Dairy details</h2><p>Keep your registered name and location up to date. Changes appear in your workspace and receipts.</p></div>
-        <div className="settings-logo"><Logo compact name={user.dairy.displayName} /></div>
+        <div className="settings-logo" aria-hidden="true">🐄</div>
       </div>
-      <form className="form-stack settings-form" onSubmit={save}>
+      {!editing ? <div className="dairy-profile-readonly">
+        <div className="dairy-profile-readonly-heading"><span>Registered details</span><button type="button" className="button button-secondary" onClick={() => setEditing(true)}><Pencil size={14} /> Edit details</button></div>
+        <dl className="dairy-profile-details">
+          <div><dt>Registered dairy name</dt><dd>{user.dairy.registeredName}</dd></div>
+          <div><dt>Display name</dt><dd>{user.dairy.displayName}</dd></div>
+          <div><dt>Village / city</dt><dd>{user.dairy.village}</dd></div>
+          <div><dt>Street address</dt><dd>{user.dairy.address || 'Not added'}</dd></div>
+        </dl>
+        {message && <Notice message={message} success={message.includes('updated')} />}
+      </div> : <form className="form-stack settings-form" onSubmit={save}>
         <div className="settings-form-section"><h3>Business identity</h3><div className="field-grid">
           <label>Registered dairy name<input name="registeredName" required defaultValue={user.dairy.registeredName} /></label>
           <label>Display name<input name="displayName" required defaultValue={user.dairy.displayName} /></label>
@@ -2086,8 +2125,8 @@ function SettingsPage({ user, onProfile }) {
           <label>Street address <span className="muted">(optional)</span><input name="address" defaultValue={user.dairy.address || ''} /></label>
         </div></div>
         {message && <Notice message={message} success={message.includes('updated')} />}
-        <div className="dairy-entry-actions settings-save-actions"><button className="dairy-action-primary" disabled={busy}>{busy ? 'Saving changes…' : 'Save dairy details'} <Check size={16} /></button></div>
-      </form>
+        <div className="dairy-entry-actions settings-save-actions"><button type="button" className="dairy-action-secondary" onClick={() => { setEditing(false); setMessage('') }}>Cancel</button><button className="dairy-action-primary" disabled={busy}>{busy ? 'Saving changes…' : 'Save dairy details'} <Check size={16} /></button></div>
+      </form>}
     </section>
   </main>
 }

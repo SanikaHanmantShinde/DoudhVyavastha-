@@ -1680,6 +1680,177 @@ tbody tr:hover { background: #faf8f7; }
   .dashboard-section-heading h2 { font-size: 15px; }
 }
 
+/* Professional desktop navigation with a compact mobile drawer. */
+@media (min-width: 1000px) {
+  .app-shell { background: #edf3ef; }
+  .sidebar {
+    width: 264px;
+    transform: translateX(0);
+    box-shadow: 8px 0 30px #173a3510;
+  }
+  .app-shell .main-area {
+    width: calc(100% - 264px);
+    margin-left: 264px;
+  }
+  .mobile-menu, .sidebar-close { display: none; }
+  .mobile-backdrop { display: none; }
+}
+
+.app-shell {
+  background:
+    radial-gradient(ellipse at 88% 3%, #d7eee3 0, transparent 34%),
+    linear-gradient(145deg, #f8faf8, #edf3ef);
+}
+.app-shell .main-area { background: transparent; }
+.topbar-user {
+  padding: 5px 8px 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+.topbar-user:hover { border-color: #dce8df; background: #fff; transform: translateY(-1px); }
+.topbar-user:focus-visible, .sidebar-profile-link:focus-visible {
+  outline: 3px solid #28947755;
+  outline-offset: 2px;
+}
+.dashboard-layout .dairy-dashboard-header {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    linear-gradient(90deg, #103f35f2 0%, #12634ff0 47%, #167d6599 100%),
+    url('./assets/dairy-background.jpg') center 53% / cover;
+}
+.dashboard-layout .dairy-dashboard-header::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 55%, #d6ffe51c 100%);
+  content: '';
+}
+.dashboard-layout .dairy-dashboard-header h1 { color: #fff; }
+.dashboard-layout .dairy-dashboard-kicker { color: #c8f1df; }
+
+.ledger-empty-state {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  min-height: 204px;
+  padding: 26px clamp(18px, 4vw, 42px);
+  border: 1px solid #e6eee9;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 10% 100%, #dff3e8 0, transparent 45%),
+    linear-gradient(120deg, #fbfdfb, #f4f8f5);
+}
+.ledger-empty-art {
+  position: relative;
+  display: grid;
+  width: 92px;
+  height: 92px;
+  place-items: center;
+  color: #fff;
+  border: 1px solid #ffffffb8;
+  border-radius: 28px;
+  background: linear-gradient(145deg, #239779, #0d6652);
+  box-shadow: 0 12px 25px #126f5728, inset 0 1px #ffffff50;
+  transform: rotate(-4deg);
+}
+.ledger-empty-art > span { font-size: 35px; font-weight: 750; }
+.ledger-empty-art > i {
+  position: absolute;
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  color: #176f59;
+  border: 1px solid #d6eee2;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 800;
+}
+.ledger-empty-art > i:first-of-type { top: -7px; right: -9px; }
+.ledger-empty-art > i:last-of-type { bottom: -7px; left: -9px; }
+.ledger-empty-state h3 { margin: 3px 0 7px; color: #25463a; font-size: 19px; letter-spacing: -.3px; }
+.ledger-empty-state p:not(.section-kicker) { max-width: 540px; margin: 0 0 17px; color: #73847b; font-size: 13px; line-height: 1.65; }
+.ledger-empty-state .section-kicker { margin: 0; color: #42806a; font-size: 9px; letter-spacing: 1.15px; }
+.ledger-empty-state .dairy-action-primary { min-height: 40px; }
+
+.profile-photo-panel { gap: 20px; }
+.profile-account-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.profile-account-heading .button { flex: 0 0 auto; }
+.profile-photo-content { align-items: flex-start; }
+.profile-account-details { display: grid; min-width: 0; gap: 10px; padding-top: 3px; }
+.profile-account-name { color: #273f36; font-size: 19px; }
+.profile-account-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  color: #27725d;
+  font-size: 11px;
+  font-weight: 700;
+}
+.profile-account-details dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 32px;
+  margin: 3px 0 0;
+}
+.profile-account-details dl > div { display: grid; gap: 3px; }
+.profile-account-details dt, .dairy-profile-details dt { color: #88948e; font-size: 10px; font-weight: 650; }
+.profile-account-details dd, .dairy-profile-details dd { margin: 0; color: #334c41; font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
+.profile-photo-editor {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 15px 0 0 94px;
+  border-top: 1px solid #e9efeb;
+}
+.profile-photo-editor .notice { flex-basis: 100%; }
+.profile-photo-editor .profile-photo-actions { flex-basis: 100%; }
+.dairy-profile-readonly { padding-top: 20px; border-top: 1px solid #e8efec; }
+.dairy-profile-readonly-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dairy-profile-readonly-heading > span { color: #315b51; font-size: 14px; font-weight: 700; }
+.dairy-profile-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 30px;
+  margin: 15px 0 0;
+}
+.dairy-profile-details > div { display: grid; gap: 6px; min-height: 72px; padding: 14px 0; border-top: 1px solid #edf1ee; }
+.dairy-profile-details dd { font-size: 13px; }
+.settings-save-actions { justify-content: flex-end; }
+.settings-save-actions .dairy-action-secondary { min-height: 42px; }
+
+@media (max-width: 700px) {
+  .ledger-empty-state { grid-template-columns: 1fr; gap: 13px; padding: 21px; }
+  .ledger-empty-art { width: 67px; height: 67px; border-radius: 21px; }
+  .ledger-empty-art > span { font-size: 27px; }
+  .profile-account-heading { align-items: center; }
+  .profile-photo-content { gap: 14px; }
+  .profile-photo-preview, .profile-photo-preview .avatar { width: 62px; height: 62px; }
+  .profile-photo-editor { padding-left: 0; }
+  .profile-account-details dl { gap: 9px 16px; }
+  .dairy-profile-details { grid-template-columns: 1fr; }
+  .dairy-profile-details > div { min-height: 60px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar-user, .ledger-empty-art { transition: none; animation: none; transform: none; }
+}
+
 /* Keep the selected page palette visible beneath every page's content. */
 .app-shell {
   background: var(--page-wash);
@@ -2860,4 +3031,68 @@ html, body { background: #f5f7f6; }
   .producer-editor-panel,
   .producer-editor-mascot,
   .dashboard-layout .feature-emoji { animation: none; }
+}
+
+/* Final workspace overrides follow legacy rules so desktop keeps its sidebar. */
+@media (min-width: 1000px) {
+  .app-shell { background: #edf3ef; }
+  .sidebar {
+    width: 264px;
+    transform: translateX(0);
+    box-shadow: 8px 0 30px #173a3510;
+  }
+  .app-shell .main-area {
+    width: calc(100% - 264px);
+    margin-left: 264px;
+  }
+  .mobile-menu, .sidebar-close, .mobile-backdrop { display: none; }
+}
+.app-shell {
+  background:
+    radial-gradient(ellipse at 88% 3%, #d7eee3 0, transparent 34%),
+    linear-gradient(145deg, #f8faf8, #edf3ef);
+}
+.app-shell .main-area { background: transparent; }
+.topbar-user {
+  padding: 5px 8px 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+.topbar-user:hover { border-color: #dce8df; background: #fff; transform: translateY(-1px); }
+.topbar-user:focus-visible, .sidebar-profile-link:focus-visible {
+  outline: 3px solid #28947755;
+  outline-offset: 2px;
+}
+.dashboard-layout .dairy-dashboard-header {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    linear-gradient(90deg, #103f35f2 0%, #12634ff0 47%, #167d6599 100%),
+    url('./assets/dairy-background.jpg') center 53% / cover;
+}
+.dashboard-layout .dairy-dashboard-header::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 55%, #d6ffe51c 100%);
+  content: '';
+}
+.dashboard-layout .dairy-dashboard-header h1 { color: #fff; }
+.dashboard-layout .dairy-dashboard-kicker { color: #c8f1df; }
+.profile-photo-panel { gap: 20px; }
+.profile-photo-content { align-items: flex-start; }
+
+@media (max-width: 700px) {
+  .profile-photo-preview, .profile-photo-preview .avatar { width: 62px; height: 62px; }
+  .profile-photo-content { gap: 14px; }
+  .profile-account-details dl { gap: 9px 16px; }
+  .dairy-profile-details { grid-template-columns: 1fr; }
+  .dairy-profile-details > div { min-height: 60px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topbar-user, .ledger-empty-art { transition: none; animation: none; transform: none; }
 }
