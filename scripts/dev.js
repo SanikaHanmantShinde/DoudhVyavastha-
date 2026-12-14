@@ -6,9 +6,23 @@ const port = process.env.PORT || '3000'
 const healthUrl = `http://127.0.0.1:${port}/api/health`
 const children = new Set()
 let stopping = false
+const configuredOrigins = process.env.FRONTEND_ORIGINS || process.env.FRONTEND_ORIGIN || ''
+const devEnvironment = {
+  ...process.env,
+  NODE_ENV: 'development',
+  FRONTEND_ORIGINS: [...new Set([
+    ...configuredOrigins.split(',').map((origin) => origin.trim()).filter(Boolean),
+    'http://localhost:5173',
+    'http://localhost:5174',
+  ])].join(','),
+}
 
 function start(args, label) {
-  const child = spawn(process.execPath, args, { stdio: 'inherit', windowsHide: true })
+  const child = spawn(process.execPath, args, {
+    stdio: 'inherit',
+    windowsHide: true,
+    env: devEnvironment,
+  })
   children.add(child)
   child.once('error', (error) => {
     console.error(`${label} could not start: ${error.message}`)

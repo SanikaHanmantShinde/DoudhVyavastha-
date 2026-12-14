@@ -69,7 +69,7 @@ Run both development services together from the project directory:
 npm.cmd run dev
 ```
 
-The development launcher checks that the API and database are ready before starting Vite, watches only `server/` for API changes, and stops both services together with Ctrl+C. Open `http://localhost:5173`. `/api` requests are forwarded to the configured API port (`PORT`, default `3000`). If you prefer separate terminals, use `npm.cmd run dev:server` and `npm.cmd run dev:web`. `npm.cmd run build` creates the frontend production bundle; the Express server still needs to be deployed and configured separately.
+The development launcher checks that the API and database are ready before starting Vite, watches only `server/` for API changes, and stops both services together with Ctrl+C. It forces development cookie settings and adds the local Vite origins to the API allowlist, even when `.env` contains production settings. Open `http://localhost:5173`. `/api` requests are forwarded to the configured API port (`PORT`, default `3000`). If you prefer separate terminals, use `npm.cmd run dev:server` and `npm.cmd run dev:web` with development settings in `.env`. `npm.cmd run build` creates the frontend production bundle; the Express server still needs to be deployed and configured separately.
 
 ### 7. Register your dairy
 
