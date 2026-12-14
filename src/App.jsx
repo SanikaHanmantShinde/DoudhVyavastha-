@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowDownToLine, BarChart3, CalendarDays, Camera, Check, ChevronRight, Clock3,
   CircleHelp, Copy, Droplets, FileText, Home, ImagePlus,
@@ -527,6 +527,7 @@ function Dashboard({ user, date }) {
           <strong>{loading ? '—' : number(pendingCount, 0)}</strong>
         </div>
       </section>
+      <DashboardAnalytics date={date} />
       <div className="dashboard-section-heading">
         <div><span>DAIRY OPERATIONS</span><h2>डेअरीची कामे</h2></div>
         <span className="snapshot-date">दैनंदिन व्यवहारांसाठी</span>
@@ -610,6 +611,76 @@ function Dashboard({ user, date }) {
       <p className="dashboard-footnote"><ShieldCheck size={15} /> Your records are private to {user.dairy.displayName}.</p>
     </>
   )
+}
+
+function DashboardAnalytics({ date }) {
+  const [period, setPeriod] = useState('monthly')
+  const [selectedPeriod, setSelectedPeriod] = useState(date.slice(0, 7))
+  const [report, setReport] = useState(null)
+
+  const range = useMemo(() => {
+    if (period === 'yearly') {
+      const year = Number(selectedPeriod)
+      return { from: `${year}-01-01`, to: `${year}-12-31` }
+    }
+    const [year, month] = selectedPeriod.split('-').map(Number)
+    const from = `${selectedPeriod}-01`
+    const to = localDate(new Date(year, month, 0))
+    return { from, to }
+  }, [period, selectedPeriod])
+
+  const requestKey = `${range.from}:${range.to}`
+  useEffect(() => {
+    let active = true
+    const params = new URLSearchParams({ ...range, groupBy: 'date' })
+    api(`/private/reports/milk?${params}`)
+      .then((result) => { if (active) setReport({ key: requestKey, data: result, error: '' }) })
+      .catch((cause) => { if (active) setReport({ key: requestKey, data: null, error: cause.message }) })
+    return () => { active = false }
+  }, [range, requestKey])
+
+  const data = report?.key === requestKey ? report.data : null
+  const error = report?.key === requestKey ? report.error : ''
+  const busy = report?.key !== requestKey
+  const rows = useMemo(() => {
+    const groups = new Map()
+    for (const row of data?.items || []) {
+      const key = period === 'yearly' ? String(row.date).slice(0, 7) : String(row.date).slice(0, 10)
+      const current = groups.get(key) || { date: key, quantity: 0, amount: 0 }
+      current.quantity += Number(row.quantity_litres)
+      current.amount += Number(row.amount)
+      groups.set(key, current)
+    }
+    return [...groups.values()].sort((a, b) => a.date.localeCompare(b.date))
+  }, [data, period])
+  const maxQuantity = Math.max(1, ...rows.map((row) => row.quantity))
+
+  return <section className="panel analytics-panel">
+    <div className="analytics-heading">
+      <div><p className="section-kicker">COLLECTION PERFORMANCE</p><h2>Analytics overview</h2><p>Compare milk volume and value over time.</p></div>
+      <div className="analytics-controls" role="group" aria-label="Analytics period">
+        <button type="button" className={period === 'monthly' ? 'is-selected' : ''} onClick={() => setPeriod('monthly')}>Monthly</button>
+        <button type="button" className={period === 'yearly' ? 'is-selected' : ''} onClick={() => setPeriod('yearly')}>Yearly</button>
+        {period === 'monthly'
+          ? <input aria-label="Analytics month" type="month" value={selectedPeriod} onChange={(event) => { if (/^\d{4}-\d{2}$/.test(event.target.value)) setSelectedPeriod(event.target.value) }} />
+          : <select aria-label="Analytics year" value={selectedPeriod.slice(0, 4)} onChange={(event) => setSelectedPeriod(`${event.target.value}-01`)}>{Array.from({ length: 8 }, (_, index) => new Date().getFullYear() - index).map((year) => <option key={year} value={year}>{year}</option>)}</select>}
+      </div>
+    </div>
+    {error && <Notice message={error} />}
+    <div className="analytics-summary">
+      <div><span>MILK COLLECTED</span><strong>{busy ? '—' : number(data?.totals?.quantity, 3)} <small>L</small></strong></div>
+      <div><span>MILK VALUE</span><strong>{busy ? '—' : `₹${number(data?.totals?.amount)}`}</strong></div>
+      <div><span>{period === 'yearly' ? 'MONTHS WITH COLLECTION' : 'DAYS WITH COLLECTION'}</span><strong>{busy ? '—' : rows.length}</strong></div>
+    </div>
+    {rows.length ? <div className={`analytics-chart ${period === 'yearly' ? 'analytics-chart-yearly' : ''}`} aria-label={`${period} milk collection chart`}>
+      {rows.map((row) => <div className="analytics-bar" key={row.date} title={`${row.date}: ${number(row.quantity, 3)} L · ₹${number(row.amount)}`}>
+        <div className="analytics-bar-track"><i style={{ height: `${Math.max(4, row.quantity / maxQuantity * 100)}%` }} /></div>
+        <span>{period === 'yearly'
+          ? new Date(`${row.date}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })
+          : new Date(`${row.date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric' })}</span>
+      </div>)}
+    </div> : <div className="analytics-empty">{busy ? 'Loading analytics…' : 'No milk collections recorded for this period.'}</div>}
+  </section>
 }
 
 function RecentEntries({ rows, loading }) {
@@ -960,9 +1031,18 @@ function AdvancesPage() {
     ...(filter !== 'advances' ? payments.map((item) => ({ ...item, kind: 'payment', advance_date: item.payment_date })) : []),
   ].sort((a, b) => String(b.advance_date || b.payment_date).localeCompare(String(a.advance_date || a.payment_date)))
   const selectedProducer = producers.find((producer) => producer.producer_code.toLowerCase() === producerCode.trim().toLowerCase())
+  const activeAdvances = advances.filter((item) => !item.voided_at)
+  const advanceTotal = activeAdvances.reduce((sum, item) => sum + Number(item.amount), 0)
+  const paymentTotal = payments.reduce((sum, item) => sum + Number(item.amount), 0)
   return <div className="dairy-module-screen advance-module-screen">
     {error && <Notice message={error} success={error.includes('जतन झाली')} />}
-    <DairyModuleHeader emoji="💸" title="उचल नोंदणी" subtitle="उत्पादकांची उचल आणि पेमेंट नोंदवा" meta={<span>वर्तमान कालावधी <strong>{from} – {to}</strong></span>} />
+    <DairyModuleHeader emoji="💸" title="उचल आणि पेमेंट" subtitle="Producer advances, payouts, and account balances" meta={<span>PERIOD <strong>{from} – {to}</strong></span>} />
+    <section className="ledger-overview">
+      <article><span>ADVANCES THIS PERIOD</span><strong>₹{number(advanceTotal)}</strong><small>{activeAdvances.length} active entries</small></article>
+      <article><span>PAYMENTS THIS PERIOD</span><strong>₹{number(paymentTotal)}</strong><small>{payments.length} recorded payments</small></article>
+      <article><span>PRODUCER BALANCES</span><strong>{balances.length}</strong><small>Current outstanding accounts</small></article>
+    </section>
+    <p className="ledger-explainer">An advance is money given before settlement. Payments reduce the producer’s available balance; voided advances remain visible in the audit history.</p>
     <form key={formKey} id="advance-entry-form" className="dairy-entry-form" onSubmit={saveTransaction}>
       <section className="dairy-entry-card">
         <div className="dairy-entry-card-title"><span>{formType === 'advance' ? '💸' : '✅'}</span><div><h2>{formType === 'advance' ? 'उचल नोंदणी' : 'पेमेंट नोंदणी'}</h2><p>उत्पादक कोडनुसार व्यवहार जतन होईल</p></div></div>
@@ -1012,6 +1092,11 @@ function buildRatePreviewMatrix(rows) {
 }
 
 function RatesPage() {
+  const [rules, setRules] = useState([])
+  const [rulesBusy, setRulesBusy] = useState(true)
+  const [ruleError, setRuleError] = useState('')
+  const [ruleBusy, setRuleBusy] = useState(false)
+  const [ruleForm, setRuleForm] = useState(null)
   const [chartFile, setChartFile] = useState(null)
   const [previewRows, setPreviewRows] = useState([])
   const [editingPreview, setEditingPreview] = useState(false)
@@ -1021,6 +1106,75 @@ function RatesPage() {
   const [importBusy, setImportBusy] = useState(false)
   const [importError, setImportError] = useState('')
   const previewMatrix = buildRatePreviewMatrix(previewRows)
+  const visibleRules = rules.filter((rule) => rule.milk_type === chartType)
+
+  async function refreshRules() {
+    const result = await api('/private/rate-rules')
+    setRules(result.items)
+    setRuleError('')
+  }
+
+  useEffect(() => {
+    let active = true
+    api('/private/rate-rules')
+      .then((result) => { if (active) setRules(result.items) })
+      .catch((cause) => { if (active) setRuleError(cause.message) })
+      .finally(() => { if (active) setRulesBusy(false) })
+    return () => { active = false }
+  }, [])
+
+  function editRule(rule) {
+    setRuleForm({
+      id: rule.id,
+      milkType: rule.milk_type,
+      effectiveFrom: String(rule.effective_from).slice(0, 10),
+      fatMin: rule.fat_min,
+      fatMax: rule.fat_max,
+      snfMin: rule.snf_min,
+      snfMax: rule.snf_max,
+      ratePerLitre: rule.rate_per_litre,
+    })
+  }
+
+  async function saveRule(event) {
+    event.preventDefault()
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries())
+    setRuleBusy(true)
+    setRuleError('')
+    try {
+      const payload = {
+        milkType: chartType,
+        effectiveFrom: values.effectiveFrom,
+        fatMin: Number(values.fatMin),
+        fatMax: Number(values.fatMax),
+        snfMin: Number(values.snfMin),
+        snfMax: Number(values.snfMax),
+        ratePerLitre: Number(values.ratePerLitre),
+      }
+      await api(ruleForm?.id ? `/private/rate-rules/${ruleForm.id}` : '/private/rate-rules', {
+        method: ruleForm?.id ? 'PUT' : 'POST',
+        body: JSON.stringify(payload),
+      })
+      setRuleForm(null)
+      await refreshRules()
+    } catch (cause) {
+      setRuleError(cause.message)
+    } finally {
+      setRuleBusy(false)
+    }
+  }
+
+  async function deleteRule(rule) {
+    if (!window.confirm(`Delete the ${chartType === 'COW' ? 'cow' : 'buffalo'} rate slab for Fat ${rule.fat_min}–${rule.fat_max}?`)) return
+    try {
+      await api(`/private/rate-rules/${rule.id}`, { method: 'DELETE' })
+      await refreshRules()
+      if (ruleForm?.id === rule.id) setRuleForm(null)
+    } catch (cause) {
+      setRuleError(cause.message)
+    }
+  }
+
   async function previewImport(file = chartFile) {
     if (!file) {
       setImportError('Choose a CSV, Excel, or PDF rate chart first.')
@@ -1054,6 +1208,7 @@ function RatesPage() {
         method: 'POST',
         body: JSON.stringify({ milkType: chartType, effectiveFrom: chartDate, rows: previewRows }),
       })
+      await refreshRules()
       setPreviewRows([])
       setEditingPreview(false)
       setChartFile(null)
@@ -1069,6 +1224,32 @@ function RatesPage() {
     setPreviewRows((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row))
   }
   return <>
+    <section className="panel rate-editor-panel">
+      <div className="rate-editor-heading">
+        <div><p className="section-kicker">MILK PRICING</p><h2>Manage cow &amp; buffalo rates</h2><p>Create, update, and review Fat/SNF slabs by effective date.</p></div>
+        <button type="button" className="button button-primary" onClick={() => setRuleForm({
+          milkType: chartType, effectiveFrom: chartDate, fatMin: '', fatMax: '', snfMin: '', snfMax: '', ratePerLitre: '',
+        })}><Plus size={16} /> Add rate slab</button>
+      </div>
+      <div className="rate-chart-meta rate-editor-filters">
+        <label><span>Milk type</span><select value={chartType} onChange={(event) => { setChartType(event.target.value); setRuleForm(null) }}><option value="COW">🐄 Cow</option><option value="BUFFALO">🐃 Buffalo</option></select></label>
+        <span className="rate-rule-count">{visibleRules.length} {visibleRules.length === 1 ? 'slab' : 'slabs'}</span>
+      </div>
+      {ruleError && <Notice message={ruleError} />}
+      {ruleForm &&       <form key={ruleForm.id || 'new'} className="rate-rule-form" onSubmit={saveRule}>
+        <div className="rate-rule-form-heading"><strong>{ruleForm.id ? 'Update rate slab' : `Add ${chartType === 'COW' ? 'cow' : 'buffalo'} rate slab`}</strong><button type="button" className="text-button" onClick={() => setRuleForm(null)}>Cancel</button></div>
+        <div className="rate-rule-fields">
+          <label>Effective from<input name="effectiveFrom" type="date" required defaultValue={ruleForm.effectiveFrom} /></label>
+          <label>Fat min<input name="fatMin" type="number" min="0" max="20" step="0.01" required defaultValue={ruleForm.fatMin} /></label>
+          <label>Fat max<input name="fatMax" type="number" min="0.01" max="20" step="0.01" required defaultValue={ruleForm.fatMax} /></label>
+          <label>SNF min<input name="snfMin" type="number" min="0" max="20" step="0.01" required defaultValue={ruleForm.snfMin} /></label>
+          <label>SNF max<input name="snfMax" type="number" min="0.01" max="20" step="0.01" required defaultValue={ruleForm.snfMax} /></label>
+          <label>Rate per litre (₹)<input name="ratePerLitre" type="number" min="0" max="100000" step="0.0001" required defaultValue={ruleForm.ratePerLitre} /></label>
+        </div>
+        <button className="button button-primary" disabled={ruleBusy}>{ruleBusy ? 'Saving…' : 'Save rate slab'} <Check size={15} /></button>
+      </form>}
+      {rulesBusy ? <div className="analytics-empty">Loading rate slabs…</div> : visibleRules.length ? <div className="table-scroll rate-rules-table"><table><thead><tr><th>EFFECTIVE FROM</th><th>FAT RANGE</th><th>SNF RANGE</th><th>RATE / LITRE</th><th>ACTIONS</th></tr></thead><tbody>{visibleRules.map((rule) => <tr key={rule.id}><td>{String(rule.effective_from).slice(0, 10)}</td><td>{rule.fat_min} – {rule.fat_max}</td><td>{rule.snf_min} – {rule.snf_max}</td><td><strong>₹{number(rule.rate_per_litre, 4)}</strong></td><td><div className="rate-row-actions"><button type="button" className="small-action" onClick={() => editRule(rule)}><Pencil size={14} /> Edit</button><button type="button" className="small-action danger" onClick={() => deleteRule(rule)}><Trash2 size={14} /> Delete</button></div></td></tr>)}</tbody></table></div> : <EmptyState title={`No ${chartType === 'COW' ? 'cow' : 'buffalo'} rate slabs yet`} text="Add a slab manually or import a rate chart below to start calculating milk prices." action={() => setRuleForm({ milkType: chartType, effectiveFrom: chartDate, fatMin: '', fatMax: '', snfMin: '', snfMax: '', ratePerLitre: '' })} />}
+    </section>
     <section className="panel rate-import-panel">
       <h2 className="rate-chart-title"><span className="rate-chart-emoji" aria-hidden="true">📊</span> दर पत्रक अपलोड</h2>
       <div className="rate-chart-meta">
@@ -1288,7 +1469,10 @@ function MilkPage({ date, onDateChange, dairyName, village }) {
   }
 
   async function openReceipt(entry, isSaved = true) {
-    setReceiptEntry(entry)
+    const producer = producers.find((item) => item.id === entry.producer_id
+      || item.producer_code === entry.producer_code
+      || item.producer_code === entry.producer_code_snapshot)
+    setReceiptEntry({ ...entry, producer_mobile: entry.producer_mobile || producer?.mobile || '' })
     setReceiptIsDraft(!isSaved)
     setReceiptAfterSave(false)
     setReceiptStatement(null)
@@ -1340,29 +1524,48 @@ function MilkPage({ date, onDateChange, dairyName, village }) {
     window.setTimeout(reset, 30000)
   }
 
-  async function shareReceipt() {
+  function openWhatsAppReceipt() {
+    if (!receiptEntry) return
+    const phoneDigits = String(receiptEntry.producer_mobile || '').replace(/\D/g, '')
+    let phone = phoneDigits
+    if (phoneDigits.length === 10) phone = `91${phoneDigits}`
+    else if (phoneDigits.length === 11 && phoneDigits.startsWith('0')) phone = `91${phoneDigits.slice(1)}`
+    if (!phone || phone.length < 8 || phone.length > 15) {
+      setReceiptError('उत्पादकाचा योग्य मोबाईल नंबर उपलब्ध नाही. आधी उत्पादकाच्या माहितीमध्ये WhatsApp नंबर जतन करा.')
+      return
+    }
+    const message = [
+      `नमस्कार ${receiptEntry.producer_name},`,
+      `${dairyName} · दूध संकलन पावती`,
+      `दिनांक: ${receiptEntry.session_date || date} · ${receiptEntry.session_type === 'MORNING' ? 'सकाळ' : 'संध्याकाळ'}`,
+      `प्रकार: ${receiptEntry.milk_type === 'COW' ? 'गाय' : 'म्हैस'}`,
+      `दूध: ${number(receiptEntry.quantity_litres, 3)} L`,
+      `FAT / SNF: ${receiptEntry.fat}% / ${receiptEntry.snf}%`,
+      `दर: ₹${number(receiptEntry.rate_per_litre, 4)} / L`,
+      `रक्कम: ₹${number(receiptEntry.amount)}`,
+      ...(receiptStatement ? [`या महिन्याचे दूध: ${number(receiptStatement.totals.quantity, 3)} L`,
+        `या महिन्याची रक्कम: ₹${number(receiptStatement.totals.milkAmount)}`] : []),
+      'प्रतिमेची पावती जोडण्यासाठी आधी ती डाउनलोड करा.',
+    ].join('\n')
+    setReceiptError('')
+    setReceiptShareMessage('WhatsApp उघडले आहे. पावती तपासून Send दाबा; प्रतिमा जोडण्यासाठी आधी डाउनलोड करा.')
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer')
+  }
+
+  async function downloadReceiptImage() {
     if (!receiptEntry || receiptShareBusy) return
     setReceiptShareBusy(true)
     setReceiptError('')
     setReceiptShareMessage('')
     try {
       const blob = await createReceiptPng(receiptEntry, dairyName, village, receiptStatement, receiptIsDraft, date)
-      const file = new File([blob], 'dairy-milk-receipt.png', { type: 'image/png' })
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: `${dairyName} · दूध संकलन पावती`,
-          text: `दूध पावती · ${receiptEntry.producer_name}`,
-        })
-      } else {
-        const url = URL.createObjectURL(blob)
-        const anchor = document.createElement('a')
-        anchor.href = url
-        anchor.download = 'dairy-milk-receipt.png'
-        anchor.click()
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-        setReceiptShareMessage('पावतीची प्रतिमा डाउनलोड झाली. WhatsApp चॅटमध्ये ती जोडा.')
-      }
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'dairy-milk-receipt.png'
+      anchor.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setReceiptShareMessage('प्रतिमा डाउनलोड झाली. WhatsApp संदेशात ती जोडून पाठवा.')
     } catch (cause) {
       if (cause.name !== 'AbortError') setReceiptError(cause.message || 'पावती प्रतिमा शेअर करता आली नाही.')
     } finally {
@@ -1551,7 +1754,7 @@ function MilkPage({ date, onDateChange, dairyName, village }) {
     </form>
     <div className="milk-reference-actions"><button type="button" className="milk-reference-print" onClick={previewReceipt} disabled={!selectedProducer || !quote}>पावती प्रिंट करा <span>🖨️</span></button><button type="submit" form="milk-entry-form" className="milk-reference-save" disabled={busy || selectedSession?.status !== 'OPEN'}>{busy ? 'जतन होत आहे…' : 'संकलन जतन करा'} <span>✅</span></button></div>
     {selectedSession?.status !== 'OPEN' && <div className="milk-reference-session-warning">{selectedSession?.status === 'CLOSED' ? 'सत्र बंद आहे. नोंद करण्यासाठी ते पुन्हा उघडा.' : 'नोंद करण्यापूर्वी सत्र सुरू करा.'}<button type="button" onClick={() => changeSession(selectedSession?.status === 'CLOSED' ? 'reopen' : 'start')}>{selectedSession?.status === 'CLOSED' ? 'पुन्हा उघडा' : 'सत्र सुरू करा'}</button></div>}
-    {receiptEntry && <Modal title="" onClose={closeReceipt} backdropClassName="milk-receipt-backdrop" modalClassName="milk-receipt-modal"><div className="milk-receipt-top">{dairyName}</div><div className="milk-receipt-meta"><span>{new Date(`${String(receiptEntry.session_date || date).slice(0, 10)}T00:00:00`).toLocaleDateString('mr-IN')}</span><span>{receiptEntry.session_type === 'MORNING' ? '☀️ सकाळ' : '🌙 संध्याकाळ'}</span></div><div className="milk-receipt-center"><h3>{selectedProducer?.name === receiptEntry.producer_name ? selectedProducer.village || village || 'दूध संकलन' : village || 'दूध संकलन'}</h3><p>🥛 दूध संकलन पावती</p></div><div className="milk-receipt-body"><dl><dt>शेतकरी</dt><dd>{receiptEntry.producer_name} · {receiptEntry.producer_code}</dd><dt>दूध प्रकार</dt><dd>{receiptEntry.milk_type === 'COW' ? 'गाय' : 'म्हैस'}</dd><dt>मात्रा (लिटर)</dt><dd>{number(receiptEntry.quantity_litres, 3)} लि.</dd><dt>FAT / SNF</dt><dd>{receiptEntry.fat}% / {receiptEntry.snf}%</dd><dt>दर (₹)</dt><dd>{number(receiptEntry.rate_per_litre, 2)} / लि.</dd>{receiptEntry.depositor_name && <><dt>जमाकर्ता</dt><dd>{receiptEntry.depositor_name}</dd></>}</dl><div className="milk-receipt-amount">₹ {number(receiptEntry.amount)}</div><div className="milk-receipt-thanks"><b>धन्यवाद!</b><span>🌳 कागद वाचवा, झाडे वाचवा 🌳</span></div></div><div className="milk-receipt-month"><div>महिन्याचे एकूण दूध : {number(Number(receiptStatement?.totals.quantity || 0) + (receiptIsDraft ? Number(receiptEntry.quantity_litres) : 0), 3)} लि.</div><div>महिन्याची एकूण रक्कम : ₹ {number(Number(receiptStatement?.totals.milkAmount || 0) + (receiptIsDraft ? Number(receiptEntry.amount) : 0))}</div></div>{receiptBusy && <p className="milk-receipt-loading">मासिक एकूण लोड होत आहे…</p>}{receiptError && <Notice message={receiptError} />}{receiptShareMessage && <p className="milk-receipt-share-message" role="status">{receiptShareMessage}</p>}<div className="milk-receipt-actions"><button type="button" onClick={closeReceipt}>बंद</button><button type="button" onClick={copyReceipt}>📋 {copied ? 'कॉपी झाले' : 'कॉपी'}</button><button type="button" onClick={shareReceipt} disabled={receiptShareBusy || receiptBusy}>{receiptShareBusy ? 'तयार होत आहे…' : <><MessageCircle size={16} /> WhatsApp वर प्रतिमा</>}</button></div></Modal>}
+    {receiptEntry && <Modal title="" onClose={closeReceipt} backdropClassName="milk-receipt-backdrop" modalClassName="milk-receipt-modal"><div className="milk-receipt-top">{dairyName}</div><div className="milk-receipt-meta"><span>{new Date(`${String(receiptEntry.session_date || date).slice(0, 10)}T00:00:00`).toLocaleDateString('mr-IN')}</span><span>{receiptEntry.session_type === 'MORNING' ? '☀️ सकाळ' : '🌙 संध्याकाळ'}</span></div><div className="milk-receipt-center"><h3>{selectedProducer?.name === receiptEntry.producer_name ? selectedProducer.village || village || 'दूध संकलन' : village || 'दूध संकलन'}</h3><p>🥛 दूध संकलन पावती</p></div><div className="milk-receipt-body"><dl><dt>शेतकरी</dt><dd>{receiptEntry.producer_name} · {receiptEntry.producer_code}</dd><dt>दूध प्रकार</dt><dd>{receiptEntry.milk_type === 'COW' ? 'गाय' : 'म्हैस'}</dd><dt>मात्रा (लिटर)</dt><dd>{number(receiptEntry.quantity_litres, 3)} लि.</dd><dt>FAT / SNF</dt><dd>{receiptEntry.fat}% / {receiptEntry.snf}%</dd><dt>दर (₹)</dt><dd>{number(receiptEntry.rate_per_litre, 2)} / लि.</dd>{receiptEntry.depositor_name && <><dt>जमाकर्ता</dt><dd>{receiptEntry.depositor_name}</dd></>}</dl><div className="milk-receipt-amount">₹ {number(receiptEntry.amount)}</div><div className="milk-receipt-thanks"><b>धन्यवाद!</b><span>🌳 कागद वाचवा, झाडे वाचवा 🌳</span></div></div><div className="milk-receipt-month"><div>महिन्याचे एकूण दूध : {number(Number(receiptStatement?.totals.quantity || 0) + (receiptIsDraft ? Number(receiptEntry.quantity_litres) : 0), 3)} लि.</div><div>महिन्याची एकूण रक्कम : ₹ {number(Number(receiptStatement?.totals.milkAmount || 0) + (receiptIsDraft ? Number(receiptEntry.amount) : 0))}</div></div>{receiptBusy && <p className="milk-receipt-loading">मासिक एकूण लोड होत आहे…</p>}{receiptError && <Notice message={receiptError} />}{receiptShareMessage && <p className="milk-receipt-share-message" role="status">{receiptShareMessage}</p>}<div className="milk-receipt-actions"><button type="button" onClick={closeReceipt}>बंद</button><button type="button" onClick={copyReceipt}>📋 {copied ? 'कॉपी झाले' : 'कॉपी'}</button><button type="button" onClick={downloadReceiptImage} disabled={receiptShareBusy || receiptBusy}>{receiptShareBusy ? 'तयार होत आहे…' : <><ArrowDownToLine size={16} /> पावती प्रतिमा</>}</button><button type="button" className="receipt-whatsapp-button" onClick={openWhatsAppReceipt} disabled={receiptBusy}><MessageCircle size={16} /> WhatsApp संदेश</button></div></Modal>}
   </div>
 }
 
@@ -1856,15 +2059,37 @@ function SettingsPage({ user, onProfile }) {
   const [message, setMessage] = useState('')
   async function save(event) {
     event.preventDefault()
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries())
     setBusy(true)
     setMessage('')
     try {
-      await api('/private/dairy', { method: 'PUT', body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget).entries())) })
+      await api('/private/dairy', { method: 'PUT', body: JSON.stringify(values) })
       await onProfile()
       setMessage('Dairy profile updated.')
     } catch (error) { setMessage(error.message) } finally { setBusy(false) }
   }
-  return <main className="dairy-module-screen settings-module-screen"><DairyModuleHeader emoji="⚙️" title="प्रोफाइल सेटिंग्ज" subtitle="डेअरीची माहिती आणि खाते ओळख व्यवस्थापित करा" /><UserPhotoSettings user={user} onProfile={onProfile} /><section className="panel settings-panel"><div className="panel-heading"><div><p className="section-kicker">DAIRY IDENTITY</p><h2>डेअरी माहिती</h2></div><div className="settings-logo"><Logo compact name={user.dairy.displayName} /></div></div><form className="form-stack settings-form" onSubmit={save}><label>नोंदणीकृत डेअरी नाव<input name="registeredName" required defaultValue={user.dairy.registeredName} /></label><label>दिसणारे नाव<input name="displayName" required defaultValue={user.dairy.displayName} /></label><label>गाव / शहर<input name="village" required defaultValue={user.dairy.village} /></label><label>पत्ता<input name="address" defaultValue={user.dairy.address || ''} /></label>{message && <Notice message={message} success={message.includes('updated')} />}<div className="dairy-entry-actions settings-save-actions"><button className="dairy-action-primary" disabled={busy}>{busy ? 'जतन होत आहे…' : 'माहिती जतन करा'} ✅</button></div></form></section></main>
+  return <main className="dairy-module-screen settings-module-screen">
+    <DairyModuleHeader emoji="⚙️" title="Dairy profile & settings" subtitle="Manage your dairy identity and the details shown on producer receipts." />
+    <UserPhotoSettings user={user} onProfile={onProfile} />
+    <section className="panel settings-panel">
+      <div className="settings-page-heading">
+        <div><p className="section-kicker">BUSINESS PROFILE</p><h2>Dairy details</h2><p>Keep your registered name and location up to date. Changes appear in your workspace and receipts.</p></div>
+        <div className="settings-logo"><Logo compact name={user.dairy.displayName} /></div>
+      </div>
+      <form className="form-stack settings-form" onSubmit={save}>
+        <div className="settings-form-section"><h3>Business identity</h3><div className="field-grid">
+          <label>Registered dairy name<input name="registeredName" required defaultValue={user.dairy.registeredName} /></label>
+          <label>Display name<input name="displayName" required defaultValue={user.dairy.displayName} /></label>
+        </div></div>
+        <div className="settings-form-section"><h3>Location</h3><div className="field-grid">
+          <label>Village / city<input name="village" required defaultValue={user.dairy.village} /></label>
+          <label>Street address <span className="muted">(optional)</span><input name="address" defaultValue={user.dairy.address || ''} /></label>
+        </div></div>
+        {message && <Notice message={message} success={message.includes('updated')} />}
+        <div className="dairy-entry-actions settings-save-actions"><button className="dairy-action-primary" disabled={busy}>{busy ? 'Saving changes…' : 'Save dairy details'} <Check size={16} /></button></div>
+      </form>
+    </section>
+  </main>
 }
 
 function PageContent({ path, user, date, onProfile, onDateChange }) {
